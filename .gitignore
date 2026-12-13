@@ -1,0 +1,6 @@
+﻿target/
+.idea/
+*.iml
+*.pcap
+*.pcapng
+!samples/sample_traffic.pcap
