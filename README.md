@@ -65,5 +65,6 @@ Depo içerisinde yer alan hazır `samples/sample_traffic.pcap` dosyasını argü
 - [x] Gizlilik odaklı sentetik PCAP test verisi ve Python üretici betiği
 - [x] UDP trafiği ve VoIP/RTP medya paketlerinin ayrıştırılması ve sayımı
 - [ ] VoIP/RTP akış anomalisi ve yüksek hacimli paket seli (RTP Flood) uyarı mekanizması
+- [ ] Sahte IP (IP Spoofing / Decoy Scan) yanıltmalarını önlemek için hedef bazlı tarama ve MAC adresi korelasyon kontrolü
 - [ ] Ağ arayüzü üzerinden canlı trafik dinleme (Live Packet Capture) modu
 - [ ] Analiz sonuçlarını JSON veya CSV formatında dışa aktarma desteği
