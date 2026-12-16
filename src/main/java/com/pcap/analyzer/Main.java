@@ -2,6 +2,7 @@ package com.pcap.analyzer;
 
 import com.pcap.analyzer.model.ScanAlert;
 import com.pcap.analyzer.service.SynScanDetector;
+import com.pcap.analyzer.service.UdpRtpDetector;
 import org.pcap4j.core.NotOpenException;
 import org.pcap4j.core.PcapHandle;
 import org.pcap4j.core.PcapNativeException;
@@ -15,17 +16,18 @@ import java.util.concurrent.TimeoutException;
 
 public class Main {
     public static void main(String[] args) {
-        String pcapPath = args.length > 0 ? args[0] : "test.pcap";
+        String pcapPath = args.length > 0 ? args[0] : "samples/sample_traffic.pcap";
         File pcapFile = new File(pcapPath);
 
         if (!pcapFile.exists()) {
             System.err.println("Hata: PCAP dosyası bulunamadı -> " + pcapFile.getAbsolutePath());
-            System.err.println("Lütfen proje ana dizinine 'test.pcap' dosyasını ekleyin.");
+            System.err.println("Lütfen geçerli bir .pcap dosya yolu belirtin.");
             return;
         }
 
         // Aynı kaynak IP en az 15 farklı porta SYN gönderirse tarama sayılır
         SynScanDetector synDetector = new SynScanDetector(15);
+        UdpRtpDetector udpDetector = new UdpRtpDetector();
         long totalPackets = 0;
 
         System.out.println("PCAP dosyası analiz ediliyor: " + pcapPath);
@@ -36,6 +38,7 @@ public class Main {
                     Packet packet = handle.getNextPacketEx();
                     totalPackets++;
                     synDetector.processPacket(packet);
+                    udpDetector.analyze(packet);
                 } catch (EOFException e) {
                     break;
                 } catch (TimeoutException ignored) {
@@ -55,5 +58,9 @@ public class Main {
         } else {
             alerts.forEach(System.out::println);
         }
+
+        System.out.println("Toplam UDP paketi: " + udpDetector.getTotalUdpPackets());
+        System.out.println("Tespit edilen VoIP/RTP medya paketi: " + udpDetector.getRtpPackets());
+
     }
 }
