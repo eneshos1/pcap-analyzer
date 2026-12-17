@@ -5,18 +5,18 @@ Java 21 ve **Pcap4J** kullanılarak geliştirilmiş, çevrimdışı (`.pcap`) a�
 ## Özellikler
 
 - **TCP SYN Port Taraması Tespiti:** Belirlenen port eşik değerini (varsayılan: `15` farklı hedef port) aşan kaynak IP adreslerini tespit eder ve `ScanAlert` üretir.
-- **UDP ve VoIP/RTP Akış Analizi:** Toplam UDP trafiğini ayıklar ve standart VoIP medya port aralığındaki (`5004`, `16384–32767` çift portlar) RTP paketlerini normal ağ trafiğinden (DNS vb.) izole ederek sayar.
+- **UDP ve VoIP/RTP Akış Analizi & Flood Tespiti:** Toplam UDP trafiğini ayıklar; standart VoIP medya port aralığındaki (`5004`, `16384–32767` çift portlar) ve `RTPv2` başlığına (`payload >= 12` bayt, ilk baytın üst 2 biti `0x80`) sahip RTP paketlerini normal ağ trafiğinden (DNS vb.) izole ederek sayar. Kaynak IP bazlı **RTP Flood / yüksek akış anomalisi** tespiti yapar (varsayılan eşik: `100` paket).
 - **Sentetik Test Verisi Desteği:** Gerçek ağ trafiğini veya kişisel IP verilerini paylaşmaya gerek kalmadan projeyi doğrudan test edebilmek için hazır sentetik `.pcap` dosyası (`samples/sample_traffic.pcap`) ve üretici Python betiği (`scripts/generate_pcap.py`) içerir.
 - **Modüler Mimari:** Paket yakalama/okuma (`Main`), tespit motorları (`SynScanDetector`, `UdpRtpDetector`) ve uyarı modeli (`ScanAlert`) katmanlarına ayrılmıştır.
 
 ## Proje Yapısı
 
-- `samples/sample_traffic.pcap` — 34 paketlik sentetik test verisi (DNS, TCP SYN taraması, VoIP/RTP)
+- `samples/sample_traffic.pcap` — 152 paketlik sentetik test verisi (DNS, TCP SYN taraması, normal VoIP/RTP ve RTP Flood)
 - `scripts/generate_pcap.py` — Sentetik PCAP test dosyasını oluşturan Scapy tabanlı Python betiği
 - `src/main/java/com/pcap/analyzer/Main.java` — Uygulama giriş noktası ve PCAP dosya okuyucu
 - `src/main/java/com/pcap/analyzer/model/ScanAlert.java` — Tespit edilen tarama uyarı modeli
 - `src/main/java/com/pcap/analyzer/service/SynScanDetector.java` — TCP SYN tarama analiz algoritması
-- `src/main/java/com/pcap/analyzer/service/UdpRtpDetector.java` — UDP ve VoIP/RTP medya trafiği ayrıştırıcısı
+- `src/main/java/com/pcap/analyzer/service/UdpRtpDetector.java` — UDP, VoIP/RTP medya trafiği ayrıştırıcısı ve RTP Flood tespit motoru
 - `.gitignore` — Derleme çıktıları ve gerçek PCAP dosyaları için filtreleme kuralları
 - `pom.xml` — Maven bağımlılık ve proje yapılandırması
 
@@ -44,13 +44,16 @@ Depo içerisinde yer alan hazır `samples/sample_traffic.pcap` dosyasını argü
 
 ### 3. Örnek Çıktı
 
-`samples/sample_traffic.pcap` dosyası; 1 DNS sorgusu, `192.0.2.50` adresinden 16 farklı porta gönderilen TCP SYN taraması (2 SYN-ACK yanıtı dahil) ve 15 UDP/RTP medya paketi olmak üzere toplam **34 paket** içerir. Analiz çalıştırıldığında aşağıdaki çıktı üretilir:
+Standart bir VoIP görüşmesinde (ör. G.711 kodeğiyle 20 ms aralıklarla) saniyede ortalama ~50 paket gönderilir. Normal trafikte yanlış alarm (**False Positive**) üretmemek adına varsayılan flood eşiği **`100` paket** olarak belirlenmiştir.
+
+`samples/sample_traffic.pcap` dosyası; `192.0.2.50` adresinden 16 farklı porta gönderilen TCP SYN taraması, 1 DNS sorgusu, `192.0.2.30` adresinden 15 normal UDP/RTP medya paketi (eşik altında, uyarı üretmez) ve `198.51.100.77` adresinden 120 sentetik RTP Flood paketi (eşiği aşar, uyarı üretir) olmak üzere toplam **152 paket** içerir. Analiz çalıştırıldığında aşağıdaki çıktı üretilir:
 
 > PCAP dosyası analiz ediliyor: samples/sample_traffic.pcap  
-> Analiz tamamlandı. İncelenen toplam paket: 34  
+> Analiz tamamlandı. İncelenen toplam paket: 152  
 > `[UYARI] Olası TCP SYN Port Taraması! Kaynak IP: 192.0.2.50 | Farklı Port Sayısı: 16 | Toplam SYN: 16 | Örnek Portlar: [993, 995, 3306, 139, 110, 143, 80, 8080, 21, 53]`  
-> `Toplam UDP paketi: 16`  
-> `Tespit edilen VoIP/RTP medya paketi: 15`
+> `Toplam UDP paketi: 136`  
+> `Tespit edilen VoIP/RTP medya paketi: 135`  
+> `[UYARI] Olası VoIP/RTP Flood / Yüksek Akış! Kaynak IP: 198.51.100.77 | RTP Paket Sayısı: 120`
 
 ## Test Verisini Yeniden Üretme
 
@@ -64,7 +67,7 @@ Depo içerisinde yer alan hazır `samples/sample_traffic.pcap` dosyasını argü
 - [x] Kaynak IP bazlı TCP SYN port taraması tespiti ve eşik değer kontrolü
 - [x] Gizlilik odaklı sentetik PCAP test verisi ve Python üretici betiği
 - [x] UDP trafiği ve VoIP/RTP medya paketlerinin ayrıştırılması ve sayımı
-- [ ] VoIP/RTP akış anomalisi ve yüksek hacimli paket seli (RTP Flood) uyarı mekanizması
+- [x] VoIP/RTP akış anomalisi ve yüksek hacimli paket seli (RTP Flood) uyarı mekanizması
 - [ ] Sahte IP (IP Spoofing / Decoy Scan) yanıltmalarını önlemek için hedef bazlı tarama ve MAC adresi korelasyon kontrolü
 - [ ] Ağ arayüzü üzerinden canlı trafik dinleme (Live Packet Capture) modu
 - [ ] Analiz sonuçlarını JSON veya CSV formatında dışa aktarma desteği
