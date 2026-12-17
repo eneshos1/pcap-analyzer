@@ -61,6 +61,9 @@ public class Main {
 
         System.out.println("Toplam UDP paketi: " + udpDetector.getTotalUdpPackets());
         System.out.println("Tespit edilen VoIP/RTP medya paketi: " + udpDetector.getRtpPackets());
+        for (String alert : udpDetector.getRtpFloodAlerts()) {
+            System.out.println(alert);
+        }
 
     }
 }

@@ -1,25 +1,44 @@
-from scapy.all import Ether, IP, TCP, UDP, DNS, DNSQR, Raw, wrpcap
-import random
+from scapy.all import Ether, IP, TCP, UDP, Raw, wrpcap
+import os
 
 packets = []
-SRC_MAC, DST_MAC = "00:11:22:33:44:55", "aa:bb:cc:dd:ee:ff"
-SCANNER_IP, TARGET_IP = "192.0.2.50", "198.51.100.10"
-VOIP_A_IP, VOIP_B_IP = "203.0.113.15", "203.0.113.25"
+src_mac = "00:11:22:33:44:55"
+dst_mac = "66:77:88:99:aa:bb"
 
-# 1. Normal DNS
-packets.append(Ether(src=SRC_MAC, dst=DST_MAC)/IP(src=VOIP_A_IP, dst="8.8.8.8")/UDP(sport=54321, dport=53)/DNS(rd=1, qd=DNSQR(qname="example.com")))
+# 1. Sentetik TCP SYN Port Taraması (192.0.2.50 -> 192.0.2.10, 16 farklı port)
+syn_src = "192.0.2.50"
+syn_dst = "192.0.2.10"
+ports = [21, 22, 23, 25, 53, 80, 110, 139, 143, 443, 445, 993, 995, 3306, 3389, 8080]
+for dport in ports:
+    pkt = Ether(src=src_mac, dst=dst_mac) / IP(src=syn_src, dst=syn_dst) / TCP(sport=40000 + dport, dport=dport, flags="S")
+    packets.append(pkt)
 
-# 2. Nmap SYN Scan
-for port in [21, 22, 23, 25, 53, 80, 110, 139, 443, 445, 3306, 3389, 8080, 143, 993, 995]:
-    packets.append(Ether(src=SRC_MAC, dst=DST_MAC)/IP(src=SCANNER_IP, dst=TARGET_IP)/TCP(sport=random.randint(40000, 60000), dport=port, flags="S", seq=1000))
+# 2. Normal UDP (DNS) paketi (1 adet)
+dns_pkt = Ether(src=src_mac, dst=dst_mac) / IP(src="192.0.2.20", dst="8.8.8.8") / UDP(sport=53000, dport=53) / Raw(load=b"dns-query")
+packets.append(dns_pkt)
 
-for open_port in [80, 443]:
-    packets.append(Ether(src=DST_MAC, dst=SRC_MAC)/IP(src=TARGET_IP, dst=SCANNER_IP)/TCP(sport=open_port, dport=45000, flags="SA", seq=2000, ack=1001))
+# 3. Normal VoIP/RTP medya akışı (15 paket - eşik altında, uyarı vermemeli)
+for _ in range(15):
+    rtp_pkt = (
+            Ether(src=src_mac, dst=dst_mac)
+            / IP(src="192.0.2.30", dst="192.0.2.10")
+            / UDP(sport=5004, dport=5004)
+            / Raw(load=b"\x80\x00" + b"\x00" * 10)
+    )
+    packets.append(rtp_pkt)
 
-# 3. VoIP / RTP Stream
-for seq_num in range(1, 16):
-    rtp_hdr = bytes([0x80, 0x00]) + seq_num.to_bytes(2, "big") + (seq_num * 160).to_bytes(4, "big") + b"\x12\x34\x56\x78"
-    packets.append(Ether(src=SRC_MAC, dst=DST_MAC)/IP(src=VOIP_A_IP, dst=VOIP_B_IP)/UDP(sport=16384, dport=16386)/Raw(load=rtp_hdr + (b"\x55" * 160)))
+# 4. Sentetik RTP Flood saldırısı simülasyonu (120 paket - 198.51.100.77)
+flood_src = "198.51.100.77"
+flood_dst = "192.0.2.10"
+for _ in range(120):
+    pkt = (
+            Ether(src=src_mac, dst=dst_mac)
+            / IP(src=flood_src, dst=flood_dst)
+            / UDP(sport=16400, dport=16402)
+            / Raw(load=b"\x80\x00" + b"\x00" * 10)
+    )
+    packets.append(pkt)
 
+os.makedirs("samples", exist_ok=True)
 wrpcap("samples/sample_traffic.pcap", packets)
-print(f"Basarili: {len(packets)} paket yazildi.")
+print(f"Toplam {len(packets)} paket samples/sample_traffic.pcap dosyasina yazildi.")
