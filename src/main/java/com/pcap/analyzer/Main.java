@@ -1,6 +1,7 @@
 package com.pcap.analyzer;
 
 import com.pcap.analyzer.model.ScanAlert;
+import com.pcap.analyzer.service.SpoofingDetector;
 import com.pcap.analyzer.service.SynScanDetector;
 import com.pcap.analyzer.service.UdpRtpDetector;
 import org.pcap4j.core.NotOpenException;
@@ -28,6 +29,7 @@ public class Main {
         // Aynı kaynak IP en az 15 farklı porta SYN gönderirse tarama sayılır
         SynScanDetector synDetector = new SynScanDetector(15);
         UdpRtpDetector udpDetector = new UdpRtpDetector();
+        SpoofingDetector spoofingDetector = new SpoofingDetector();
         long totalPackets = 0;
 
         System.out.println("PCAP dosyası analiz ediliyor: " + pcapPath);
@@ -39,6 +41,7 @@ public class Main {
                     totalPackets++;
                     synDetector.processPacket(packet);
                     udpDetector.analyze(packet);
+                    spoofingDetector.analyze(packet);
                 } catch (EOFException e) {
                     break;
                 } catch (TimeoutException ignored) {
@@ -65,5 +68,8 @@ public class Main {
             System.out.println(alert);
         }
 
+        for (String alert : spoofingDetector.getSpoofingAlerts()) {
+            System.out.println(alert);
+        }
     }
 }
