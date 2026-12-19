@@ -1,4 +1,5 @@
 # PCAP Analyzer (TCP SYN Scan & VoIP/RTP Traffic Detector)
+![PCAP Analyzer Architecture](architecture.png)
 
 Java 21 ve **Pcap4J** kullanılarak geliştirilmiş, çevrimdışı (`.pcap`) ağ yakalama dosyalarını analiz ederek olası **TCP SYN Port Taraması**, **VoIP/RTP Flood** ve **IP Spoofing / Decoy Scan** saldırılarını tespit eden komut satırı (CLI) güvenlik analiz aracı.
 
