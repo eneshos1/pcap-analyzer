@@ -3,6 +3,7 @@ package com.pcap.analyzer;
 import com.pcap.analyzer.model.ScanAlert;
 import com.pcap.analyzer.service.SpoofingDetector;
 import com.pcap.analyzer.service.SynScanDetector;
+import com.pcap.analyzer.service.TrafficStatsAnalyzer;
 import com.pcap.analyzer.service.UdpRtpDetector;
 import org.pcap4j.core.NotOpenException;
 import org.pcap4j.core.PcapHandle;
@@ -11,6 +12,7 @@ import org.pcap4j.core.PcapNetworkInterface;
 import org.pcap4j.core.PcapNetworkInterface.PromiscuousMode;
 import org.pcap4j.core.Pcaps;
 import org.pcap4j.packet.Packet;
+
 import java.io.EOFException;
 import java.io.File;
 import java.util.List;
@@ -38,10 +40,10 @@ public class Main {
             return;
         }
 
-        // Aynı kaynak IP en az 15 farklı porta SYN gönderirse tarama sayılır
         SynScanDetector synDetector = new SynScanDetector(15);
         UdpRtpDetector udpDetector = new UdpRtpDetector();
         SpoofingDetector spoofingDetector = new SpoofingDetector();
+        TrafficStatsAnalyzer statsAnalyzer = new TrafficStatsAnalyzer();
         long totalPackets = 0;
 
         System.out.println("PCAP dosyası analiz ediliyor: " + pcapPath);
@@ -54,6 +56,7 @@ public class Main {
                     synDetector.processPacket(packet);
                     udpDetector.analyze(packet);
                     spoofingDetector.analyze(packet);
+                    statsAnalyzer.analyze(packet);
                 } catch (EOFException e) {
                     break;
                 } catch (TimeoutException ignored) {
@@ -64,7 +67,7 @@ public class Main {
             return;
         }
 
-        printReport(totalPackets, synDetector, udpDetector, spoofingDetector);
+        printReport(totalPackets, synDetector, udpDetector, spoofingDetector, statsAnalyzer);
     }
 
     private static void runLiveAnalysis() {
@@ -107,19 +110,19 @@ public class Main {
         SynScanDetector synDetector = new SynScanDetector(15);
         UdpRtpDetector udpDetector = new UdpRtpDetector();
         SpoofingDetector spoofingDetector = new SpoofingDetector();
+        TrafficStatsAnalyzer statsAnalyzer = new TrafficStatsAnalyzer();
         AtomicLong totalPackets = new AtomicLong(0);
         AtomicBoolean running = new AtomicBoolean(true);
 
-        // Ctrl+C ile durdurulduğunda o ana kadarki raporu bas
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             if (running.compareAndSet(true, false)) {
                 System.out.println("\nCanlı dinleme durduruldu.");
-                printReport(totalPackets.get(), synDetector, udpDetector, spoofingDetector);
+                printReport(totalPackets.get(), synDetector, udpDetector, spoofingDetector, statsAnalyzer);
             }
         }));
 
-        int snapLen = 65536; // Maksimum paket boyutu
-        int timeout = 50;    // Milisaniye cinsinden zaman aşımı
+        int snapLen = 65536;
+        int timeout = 50;
 
         try (PcapHandle handle = nif.openLive(snapLen, PromiscuousMode.PROMISCUOUS, timeout)) {
             System.out.println("Canlı dinleme başlatıldı: " + nif.getDescription());
@@ -132,8 +135,9 @@ public class Main {
                     synDetector.processPacket(packet);
                     udpDetector.analyze(packet);
                     spoofingDetector.analyze(packet);
+                    statsAnalyzer.analyze(packet);
 
-                    if (count % 50 == 0) {
+                    if (count % 500 == 0) {
                         System.out.println("İncelenen canlı paket sayısı: " + count);
                     }
                 } catch (TimeoutException ignored) {
@@ -152,7 +156,8 @@ public class Main {
             long totalPackets,
             SynScanDetector synDetector,
             UdpRtpDetector udpDetector,
-            SpoofingDetector spoofingDetector
+            SpoofingDetector spoofingDetector,
+            TrafficStatsAnalyzer statsAnalyzer
     ) {
         System.out.println("Analiz tamamlandı. İncelenen toplam paket: " + totalPackets);
         System.out.println("--------------------------------------------------");
@@ -173,5 +178,8 @@ public class Main {
         for (String alert : spoofingDetector.getSpoofingAlerts()) {
             System.out.println(alert);
         }
+
+        // Protokol dağılımı ve en çok trafik üreten ilk 5 IP
+        statsAnalyzer.printSummary(totalPackets, 5);
     }
 }
